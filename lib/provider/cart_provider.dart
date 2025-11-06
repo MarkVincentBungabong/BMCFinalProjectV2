@@ -14,7 +14,17 @@ class CartItem {
     required this.price,
     this.quantity = 1, // Default to 1 when added
   });
+
+  factory CartItem.fromJson(Map<String, dynamic> json) {
+    return CartItem(
+      id: json['id'],
+      name: json['name'],
+      price: json['price'],
+      quantity: json['quantity'],
+    );
+  }
 }
+
 
 class CartProvider with ChangeNotifier {
 
@@ -64,5 +74,52 @@ class CartProvider with ChangeNotifier {
   void removeItem(String id) {
     _items.removeWhere((item) => item.id == id);
     notifyListeners(); // Tell widgets to rebuild
+    Future<void> _fetchCart() async {
+      if (_userId == null) return; // Not logged in, nothing to fetch
+
+      try {
+        // 1. Get the user's specific cart document
+        final doc = await _firestore.collection('userCarts').doc(_userId).get();
+
+        if (doc.exists && doc.data()!['cartItems'] != null) {
+          // 2. Get the list of items from the document
+          final List<dynamic> cartData = doc.data()!['cartItems'];
+
+          // 3. Convert that list of Maps into our List<CartItem>
+          //    (This is why we made CartItem.fromJson!)
+          _items = cartData.map((item) => CartItem.fromJson(item)).toList();
+          print('Cart fetched successfully: ${_items.length} items');
+        } else {
+          // 4. The user has no saved cart, start with an empty one
+          _items = [];
+        }
+      } catch (e) {
+        print('Error fetching cart: $e');
+        _items = []; // On error, default to an empty cart
+      }
+      notifyListeners(); // Update the UI
+    }
+
+    // 9. ADD THIS: Saves the current local cart to Firestore
+    Future<void> _saveCart() async {
+      if (_userId == null) return; // Not logged in, nowhere to save
+
+      try {
+        // 1. Convert our List<CartItem> into a List<Map>
+        //    (This is why we made toJson()!)
+        final List<Map<String, dynamic>> cartData =
+        _items.map((item) => item.toJson()).toList();
+
+        // 2. Find the user's document and set the 'cartItems' field
+        await _firestore.collection('userCarts').doc(_userId).set({
+          'cartItems': cartData,
+        });
+        print('Cart saved to Firestore');
+      } catch (e) {
+        print('Error saving cart: $e');
+      }
+    }
+
   }
 }
+
